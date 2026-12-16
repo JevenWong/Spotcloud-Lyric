@@ -1,0 +1,4 @@
+#include "resource.h"
+
+// Application Icon
+IDI_APP_ICON ICON "app.ico"

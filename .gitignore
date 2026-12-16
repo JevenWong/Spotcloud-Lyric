@@ -1,0 +1,59 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+
+# MSVC / C++ compiler & linker artifacts
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.pch
+*.idb
+*.ipdb
+*.iobj
+*.tlog
+*.log
+*.res
+*.aps
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+x64/
+x86/
+Debug/
+Release/
+
+# Probe outputs & local archive backups
+/like_*.png
+*.zip
+
+# Python cache (for test scripts)
+__pycache__/
+*.py[cod]
+
+# IDE / Editors / Local Agent State
+.vscode/
+.idea/
+.superpowers/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
