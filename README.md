@@ -1,6 +1,6 @@
 # spotcloud-lyric
 
-一个轻量级、零第三方运行库依赖的 Windows 原生桌面悬浮歌词与歌曲热评挂件，基于 Modern C++20、Win32/Direct2D 与 Windows SMTC（System Media Transport Controls）构建。
+一个轻量级、零第三方运行库依赖的 Windows 原生桌面悬挂件，用于展示网易云音乐热评和歌曲歌词。
 
 ## 功能特性
 
