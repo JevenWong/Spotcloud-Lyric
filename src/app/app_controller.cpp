@@ -21,6 +21,9 @@ constexpr int kRefreshPulsePauseMs = 60;
 // Periodic timer id for horizontal marquee text scrolling (30 FPS)
 constexpr UINT_PTR kMarqueeTimerId = 1003;
 constexpr UINT kMarqueeIntervalMs = 30;
+// One-shot timer id deferring collapsed-capsule single-click navigation until the
+// double-click window expires so a double-click enters sub-comments without flipping first.
+constexpr UINT_PTR kCapsuleClickTimerId = 1005;
 
 static_assert(spotcloud::render::kTransparencyLevelCount == spotcloud::window::kTrayTransparencyLevels,
               "tray submenu entries must match the panel-opacity table");
@@ -56,6 +59,14 @@ AppController::AppController()
           [this]() { RestartCarouselDwell(); },
           [this]() { StopTimer(m_window.GetHwnd(), m_carouselTimerId); },
           [this]() { m_marqueeStartTime = std::chrono::steady_clock::now(); },
+          [this]() {
+              HWND hwnd = m_window.GetHwnd();
+              if (hwnd && ::IsWindow(hwnd)) {
+                  const UINT delayMs = std::max<UINT>(::GetDoubleClickTime(), 1u);
+                  m_capsuleClickTimerId = ::SetTimer(hwnd, kCapsuleClickTimerId, delayMs, nullptr);
+              }
+          },
+          [this]() { StopTimer(m_window.GetHwnd(), m_capsuleClickTimerId); },
       }) {}
 
 AppController::~AppController() {
@@ -422,6 +433,11 @@ LRESULT AppController::OnWindowMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) 
             RenderAndPresent();
             return 0;
         }
+        if (wParam == kCapsuleClickTimerId) {
+            StopTimer(m_window.GetHwnd(), m_capsuleClickTimerId);
+            m_inputHandler.FlushPendingCapsuleClick();
+            return 0;
+        }
         if (wParam == LyricSyncController::kLyricTimerId) {
             bool changed = false;
             m_lyricSync.UpdateCurrentLyricLine(m_state.render, m_smtcController, changed);
@@ -524,6 +540,7 @@ void AppController::OnSmtcUpdate(std::unique_ptr<spotcloud::smtc::TrackInfo> tra
     ResetSubCommentsState(m_state.render);
     m_state.render.isCandidateModalOpen = false;
     m_marqueeStartTime = std::chrono::steady_clock::now();
+    m_inputHandler.CancelPendingCapsuleClick();
     StopTimer(m_window.GetHwnd(), m_carouselTimerId); // No comments loaded yet for the new track
 
     // Decode direct SMTC thumbnail bytes only if it is real artwork (not Spotify placeholder logo)
@@ -979,6 +996,7 @@ void AppController::Exit() {
     StopTimer(hwnd, m_refreshTimerId);
     m_lyricSync.StopTimer(hwnd);
     StopTimer(hwnd, m_marqueeTimerId);
+    StopTimer(hwnd, m_capsuleClickTimerId);
 
     m_smtcListener.Stop();
 

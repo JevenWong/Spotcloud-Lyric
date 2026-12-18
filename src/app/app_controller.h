@@ -94,6 +94,7 @@ private:
     UINT_PTR m_carouselTimerId = 0;
     UINT_PTR m_refreshTimerId = 0;
     UINT_PTR m_marqueeTimerId = 0;
+    UINT_PTR m_capsuleClickTimerId = 0;
     std::chrono::steady_clock::time_point m_marqueeStartTime;
     uint64_t m_smtcVisualRevision = 0;
     uint64_t m_refreshBaselineRevision = 0;
