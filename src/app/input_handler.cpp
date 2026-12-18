@@ -35,23 +35,97 @@ POINT InputHandler::ClientPointToDip(POINT ptPhysical) const {
 }
 
 bool InputHandler::HandleDoubleClick(POINT pt) {
-    if (m_host.state.render.isCandidateModalOpen) {
+    auto& render = m_host.state.render;
+    if (render.isCandidateModalOpen) {
         return false;
     }
 
     // Double-click album cover art: hide the entire widget
     if (::PtInRect(&spotcloud::render::kRectCoverArt, pt)) {
+        CancelPendingCapsuleClick();
         m_host.window.Show(false);
         return true;
     }
 
     // Double-click song title: open song URL in default browser
     if (::PtInRect(&spotcloud::render::kRectSongTitle, pt)) {
+        CancelPendingCapsuleClick();
         OpenNetEaseSongUrl();
         return true;
     }
 
+    // Double-click collapsed comment display area: expand and open that comment's sub-comments
+    if (!render.isExpanded) {
+        const RECT rcCapsule = { 7, 65, render.windowWidth - 7, render.windowHeight };
+        if (::PtInRect(&rcCapsule, pt)) {
+            CancelPendingCapsuleClick();
+            if (render.isLoading) {
+                return false;
+            }
+            const auto& list = !render.hotComments.empty() ? render.hotComments : render.allComments;
+            if (list.empty()) {
+                return false;
+            }
+            const auto comment = list[render.activeCommentIndex % list.size()];
+            OpenSubComments(comment);
+            return true;
+        }
+    }
+
     return false;
+}
+
+void InputHandler::FlushPendingCapsuleClick() {
+    const PendingCapsuleClick pending = m_pendingCapsuleClick;
+    m_pendingCapsuleClick = PendingCapsuleClick::None;
+    if (pending == PendingCapsuleClick::None || m_host.state.render.isExpanded) {
+        return;
+    }
+    if (pending == PendingCapsuleClick::Prev) {
+        m_host.prevComment();
+    } else {
+        m_host.nextComment();
+    }
+}
+
+void InputHandler::CancelPendingCapsuleClick() {
+    m_pendingCapsuleClick = PendingCapsuleClick::None;
+    if (m_host.cancelCapsuleClickTimer) {
+        m_host.cancelCapsuleClickTimer();
+    }
+}
+
+void InputHandler::OpenSubComments(const spotcloud::netease::CommentItem& comment) {
+    auto& render = m_host.state.render;
+    const bool wasCollapsed = !render.isExpanded;
+    if (wasCollapsed) {
+        m_host.window.SetExpanded(true);
+        render.isExpanded = true;
+        if (m_host.stopCarouselDwell) {
+            m_host.stopCarouselDwell();
+        }
+    }
+
+    // Reset the floor paging state so the previous thread's replies or cursor can
+    // never leak into this one while the first page is in flight.
+    ResetSubCommentsState(render);
+    render.activeParentComment = comment;
+    render.isSubCommentsOpen = true;
+    render.loadingSubComments = true;
+    m_host.window.SetViewMode(spotcloud::window::ViewMode::SubCommentsDrawer);
+    render.viewMode = spotcloud::window::ViewMode::SubCommentsDrawer;
+    if (render.matchedSong.has_value()) {
+        m_host.asyncTasks.StartFetchSubComments(
+            m_host.window.GetHwnd(),
+            render.matchedSong->id,
+            comment.commentId);
+    }
+    if (wasCollapsed) {
+        m_host.syncWindowHeight();
+    } else {
+        m_host.updateLayoutGeometry();
+    }
+    m_host.renderAndPresent();
 }
 
 void InputHandler::OpenNetEaseSongUrl() const {
@@ -81,6 +155,7 @@ void InputHandler::OpenNetEaseSongUrl() const {
 
 void InputHandler::HandleLeftButtonDown(POINT pt) {
     auto& render = m_host.state.render;
+    CancelPendingCapsuleClick();
 
     // 1. Candidate ("换源") panel open
     if (render.isCandidateModalOpen) {
@@ -200,6 +275,9 @@ void InputHandler::HandleLeftButtonDown(POINT pt) {
     }
     if (::PtInRect(&spotcloud::render::kRectExpandCollapseBtn, pt)) {
         const bool nextExp = !m_host.window.IsExpanded();
+        if (!nextExp && render.isSubCommentsOpen) {
+            ResetSubCommentsState(render);
+        }
         m_host.window.SetExpanded(nextExp);
         render.isExpanded = nextExp;
         const auto nextViewMode = nextExp
@@ -239,30 +317,25 @@ void InputHandler::HandleLeftButtonDown(POINT pt) {
 
         for (const auto& card : spotcloud::render::CollectVisibleExpandedCards(m_host.renderCtx, render)) {
             if (::PtInRect(&card.hitRect, pt)) {
-                // Reset the floor paging state so the previous thread's replies or cursor can
-                // never leak into this one while the first page is in flight.
-                ResetSubCommentsState(render);
-                render.activeParentComment = list[card.index];
-                render.isSubCommentsOpen = true;
-                render.loadingSubComments = true;
-                m_host.window.SetViewMode(spotcloud::window::ViewMode::SubCommentsDrawer);
-                render.viewMode = spotcloud::window::ViewMode::SubCommentsDrawer;
-                if (render.matchedSong.has_value()) {
-                    m_host.asyncTasks.StartFetchSubComments(
-                        m_host.window.GetHwnd(),
-                        render.matchedSong->id,
-                        list[card.index].commentId);
-                }
-                m_host.updateLayoutGeometry();
-                m_host.renderAndPresent();
+                const auto comment = list[card.index];
+                OpenSubComments(comment);
                 return;
             }
         }
     }
 
-    // 6. Collapsed Capsule Navigation: left half -> Prev, right half -> Next
-    if (!render.isExpanded && pt.y >= 65) {
-        if (pt.x < spotcloud::render::kWindowWidth / 2) {
+    // 6. Collapsed Capsule Navigation: left half -> Prev, right half -> Next (deferred until
+    // the double-click window expires so a double-click enters sub-comments without flipping first).
+    const RECT rcCapsule = { 7, 65, render.windowWidth - 7, render.windowHeight };
+    if (!render.isExpanded && ::PtInRect(&rcCapsule, pt) &&
+        !render.isLoading && (!render.hotComments.empty() || !render.allComments.empty())) {
+        const PendingCapsuleClick direction = (pt.x < spotcloud::render::kWindowWidth / 2)
+            ? PendingCapsuleClick::Prev
+            : PendingCapsuleClick::Next;
+        if (m_host.scheduleCapsuleClickTimer) {
+            m_pendingCapsuleClick = direction;
+            m_host.scheduleCapsuleClickTimer();
+        } else if (direction == PendingCapsuleClick::Prev) {
             m_host.prevComment();
         } else {
             m_host.nextComment();

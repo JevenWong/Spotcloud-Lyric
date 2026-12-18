@@ -326,6 +326,38 @@ target_link_libraries(test_render_mem PRIVATE
 
 add_test(NAME test_render_mem COMMAND test_render_mem)
 
+# Test executable: test_input_handler
+add_executable(test_input_handler
+    tests/test_input_handler.cpp
+    src/app/input_handler.h
+    src/app/input_handler.cpp
+    src/app/async_tasks.h
+    src/app/async_tasks.cpp
+)
+
+target_link_libraries(test_input_handler PRIVATE
+    spotcloud_render
+    spotcloud_window
+    spotcloud_smtc
+    spotcloud_netease
+    spotcloud_foundation
+    windowsapp.lib
+    d2d1.lib
+    dwrite.lib
+    windowscodecs.lib
+    dwmapi.lib
+    winhttp.lib
+    bcrypt.lib
+    user32.lib
+    gdi32.lib
+    shell32.lib
+    ole32.lib
+    shlwapi.lib
+    psapi.lib
+)
+
+add_test(NAME test_input_handler COMMAND test_input_handler)
+
 # Optional live network probe (not part of automated offline ctest)
 add_executable(test_netease_live
     tests/test_netease_live.cpp

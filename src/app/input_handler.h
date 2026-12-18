@@ -42,6 +42,8 @@ public:
         std::function<void()> restartCarouselDwell;
         std::function<void()> stopCarouselDwell;
         std::function<void()> markMarqueeStart;
+        std::function<void()> scheduleCapsuleClickTimer;
+        std::function<void()> cancelCapsuleClickTimer;
     };
 
     struct HoverKey {
@@ -58,13 +60,24 @@ public:
 
     void HandleLeftButtonDown(POINT pt);
     bool HandleDoubleClick(POINT pt);
+    void FlushPendingCapsuleClick();
+    void CancelPendingCapsuleClick();
     void HandleMouseWheel(short delta);
     void HandleMouseMove(POINT pt);
     void OpenNetEaseSongUrl() const;
     [[nodiscard]] HoverKey ComputeHoverKey(POINT pt) const;
 
 private:
+    enum class PendingCapsuleClick {
+        None,
+        Prev,
+        Next
+    };
+
+    void OpenSubComments(const spotcloud::netease::CommentItem& comment);
+
     Host m_host;
+    PendingCapsuleClick m_pendingCapsuleClick = PendingCapsuleClick::None;
 };
 
 } // namespace spotcloud::app
