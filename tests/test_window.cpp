@@ -529,6 +529,31 @@ bool TestWindowSizingAndComposition() {
     return true;
 }
 
+bool TestSubCommentsDrawerExpandedState() {
+    using namespace spotcloud::window;
+
+    auto layout = WindowHitTestLayout::CreateDefaultLayout(480, 400, false);
+    layout.viewMode = ViewMode::SubCommentsDrawer;
+    layout.isExpanded = false;
+    POINT ptBottomHandle = { 240, 395 };
+    TEST_ASSERT(EvaluateNcHitTest(ptBottomHandle, layout) == HTBOTTOM,
+                "Bottom resize handle must be HTBOTTOM in SubCommentsDrawer viewMode");
+
+    NativeWindow window;
+    NativeWindow::WindowConfig config;
+    config.className = L"SpotCloudTestWindow_SubCommentsViewMode";
+    TEST_ASSERT(window.Create(config), "NativeWindow creation failed");
+
+    window.SetViewMode(ViewMode::SubCommentsDrawer);
+    TEST_ASSERT(window.IsExpanded(), "SetViewMode(SubCommentsDrawer) must keep IsExpanded() true");
+
+    window.SetViewMode(ViewMode::CollapsedCapsule);
+    TEST_ASSERT(!window.IsExpanded(), "SetViewMode(CollapsedCapsule) must set IsExpanded() false");
+
+    window.Destroy();
+    return true;
+}
+
 int main() {
     std::cout << "========================================" << std::endl;
     std::cout << " SpotCloud Native - Window Unit Tests   " << std::endl;
@@ -541,6 +566,7 @@ int main() {
     RUN_TEST(TestTrayContextMenuStructure);
     RUN_TEST(TestHotkeyManager);
     RUN_TEST(TestWindowSizingAndComposition);
+    RUN_TEST(TestSubCommentsDrawerExpandedState);
 
     std::cout << "========================================" << std::endl;
     std::cout << " Results: " << g_testsPassed << "/" << g_testsRun << " passed";

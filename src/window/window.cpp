@@ -59,7 +59,9 @@ LRESULT EvaluateNcHitTest(POINT ptClient, const WindowHitTestLayout& layout) {
     // 2. Vertical resize handle rect (bottom 8px): checked before the modal trap so the user
     // can resize the panel even while the candidate modal is open.
     // Only active in expanded-equivalent modes (ExpandedCard, SubCommentsDrawer, modal).
-    const bool isExpandedMode = layout.isExpanded || (layout.viewMode == ViewMode::ExpandedCard);
+    const bool isExpandedMode = layout.isExpanded ||
+                                (layout.viewMode == ViewMode::ExpandedCard) ||
+                                (layout.viewMode == ViewMode::SubCommentsDrawer);
     if (isExpandedMode && ptClient.y >= (layout.height - layout.resizeHandleHeight)) {
         return HTBOTTOM;
     }
@@ -314,7 +316,7 @@ void NativeWindow::SetClickThrough(bool enabled) {
 
 void NativeWindow::SetViewMode(ViewMode mode) {
     m_layout.viewMode = mode;
-    m_layout.isExpanded = (mode == ViewMode::ExpandedCard);
+    m_layout.isExpanded = (mode != ViewMode::CollapsedCapsule);
     if (IsValid()) {
         ::InvalidateRect(m_hWnd, nullptr, TRUE);
     }
